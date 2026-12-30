@@ -430,6 +430,11 @@ function initDb() {
       if (!driverColumns.includes('blood_group')) db.exec('ALTER TABLE drivers ADD COLUMN blood_group TEXT');
       if (!driverColumns.includes('relation_name')) db.exec('ALTER TABLE drivers ADD COLUMN relation_name TEXT');
     }
+    const identityDocColumns = getColumns(db, 'identity_documents');
+    if (identityDocColumns.length) {
+      if (!identityDocColumns.includes('holder_name')) db.exec('ALTER TABLE identity_documents ADD COLUMN holder_name TEXT');
+      if (!identityDocColumns.includes('document_number_encrypted')) db.exec('ALTER TABLE identity_documents ADD COLUMN document_number_encrypted TEXT');
+    }
     db.exec(POST_MIGRATION_SQL);
     ensureCentralPermissions(db);
     backfillCentralData(db);

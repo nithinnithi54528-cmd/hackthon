@@ -248,6 +248,8 @@ CREATE TABLE identity_documents (
     person_id           INT,
     document_type       VARCHAR(60) NOT NULL,
     document_number     VARCHAR(80),
+    holder_name         VARCHAR(120),
+    document_number_encrypted TEXT,
     issuing_authority   VARCHAR(120),
     issue_date          DATE,
     expiry_date         DATE,
@@ -291,6 +293,25 @@ CREATE TABLE document_verifications (
     verified_by         INT NOT NULL REFERENCES users(id),
     verified_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 13a. identity_verification_passes (signed Aadhaar-match QR passes)
+CREATE TABLE identity_verification_passes (
+    id                  SERIAL PRIMARY KEY,
+    pass_code           VARCHAR(40) NOT NULL UNIQUE,
+    document_id         INT NOT NULL REFERENCES identity_documents(id) ON DELETE CASCADE,
+    inspection_id       INT NOT NULL REFERENCES vehicle_inspections(id) ON DELETE CASCADE,
+    person_type         VARCHAR(20) NOT NULL CHECK (person_type IN ('DRIVER','PASSENGER')),
+    person_id           INT,
+    person_name         VARCHAR(120) NOT NULL,
+    aadhaar_masked      VARCHAR(30) NOT NULL,
+    match_status        VARCHAR(20) NOT NULL DEFAULT 'MATCHED' CHECK (match_status IN ('MATCHED','MISMATCHED')),
+    status              VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','REVOKED')),
+    issued_by           INT NOT NULL REFERENCES users(id),
+    issued_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revoked_at          TIMESTAMPTZ
+);
+CREATE INDEX idx_identity_passes_code ON identity_verification_passes(pass_code);
+CREATE INDEX idx_identity_passes_doc ON identity_verification_passes(document_id);
 
 -- 14. cash_inspections
 CREATE TABLE cash_inspections (

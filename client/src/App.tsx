@@ -21,6 +21,7 @@ import { AlertsPage } from './pages/AlertsPage';
 import { ReportsAnalyticsPage } from './pages/ReportsAnalyticsPage';
 import { SynchronizationPage } from './pages/SynchronizationPage';
 import { AdministrationPage } from './pages/AdministrationPage';
+import { VerifyPassPage } from './pages/VerifyPassPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/verify-pass/:code" element={<VerifyPassPage />} />
             <Route
               path="/"
               element={

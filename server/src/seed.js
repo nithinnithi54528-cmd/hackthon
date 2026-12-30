@@ -136,7 +136,7 @@ function seed({ force = false }) {
         'notifications','operational_updates','evidence_files','incident_action_history',
         'incident_assignments','incidents','violations','seizure_records',
         'prohibited_material_records','goods_inspections','cash_inspections',
-        'document_verifications','vehicle_documents','identity_documents',
+        'document_verifications','identity_verification_passes','vehicle_documents','identity_documents',
         'passengers','drivers','inspection_history','synchronization_logs',
         'vehicle_inspections','vehicles','officer_assignments',
         'check_posts','user_sessions','users','police_stations','role_permissions',

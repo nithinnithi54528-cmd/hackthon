@@ -284,12 +284,23 @@ export const DriverPassengerPage: React.FC = () => {
               <label className="label">ID Type</label>
               <select value={form.id_type} onChange={(e) => setForm({ ...form, id_type: e.target.value })} className="input">
                 <option value="Driving Licence">Driving Licence</option>
+                <option value="Aadhaar">Aadhaar</option>
                 <option value="Voter ID">Voter ID</option>
                 <option value="Passport">Passport</option>
                 <option value="Government ID">Government ID</option>
               </select>
             </div>
-            <div><label className="label">ID Number</label><input value={form.id_number} onChange={(e) => setForm({ ...form, id_number: e.target.value })} className="input" /></div>
+            <div>
+              <label className="label">ID Number</label>
+              <input
+                value={form.id_number}
+                onChange={(e) => setForm({ ...form, id_number: form.id_type === 'Aadhaar' ? e.target.value.replace(/\D/g, '').slice(0, 12) : e.target.value })}
+                placeholder={form.id_type === 'Aadhaar' ? '12-digit Aadhaar number' : ''}
+                inputMode={form.id_type === 'Aadhaar' ? 'numeric' : undefined}
+                maxLength={form.id_type === 'Aadhaar' ? 12 : undefined}
+                className="input font-mono"
+              />
+            </div>
             <div><label className="label">Contact (Authorized)</label><input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} className="input" /></div>
             {tab === 'drivers' ? (
               <>

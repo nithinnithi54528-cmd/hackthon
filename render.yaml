@@ -2,13 +2,16 @@ services:
   - type: web
     name: ecpms-shivamogga
     runtime: node
-    plan: free
-    buildCommand: npm install --prefix client && npm run build --prefix client && npm install --prefix server
-    startCommand: node server/src/index.js
+    # Persistent disks are not available on Render free instances.
+    plan: starter
+    buildCommand: cd client && yarn install && yarn build && cd ../server && yarn install
+    startCommand: cd server && yarn start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: 22.13.1
       - key: JWT_SECRET
         generateValue: true
       - key: PII_ENCRYPTION_KEY

@@ -10,7 +10,7 @@ A centralized, full-stack, role-based web application for managing election chec
 
 - **All 7 Mandatory Modules Implemented** (GIS Mapping, Vehicle Inspection, Driver/Passenger & Document Verification, Cash/Goods & Seizure Records, Violation & Incident Management, Real-Time Monitoring, Command Dashboard & Analytics) plus the **Centralized Check Post Verification & Real-Time Data Synchronization** layer shared by all modules.
 - **All Required Application Screens** with functional navigation, validated forms, search, filters, charts, and backend persistence, including dedicated **Centralized Vehicle Inspections**, **Data Synchronization**, and **Centralized Violation Monitoring** screens.
-- **33-Table Relational Database** covering all required entities plus verification history, synchronization logs, sessions, system configs, officer messaging, and backup audit logs.
+- **34-Table Relational Database** covering all required entities plus verification history, signed identity QR passes, synchronization logs, sessions, system configs, officer messaging, and backup audit logs.
   - Zero-config local runtime via Node.js built-in `node:sqlite` (`server/data/ecpms.db`, WAL mode, `PRAGMA foreign_keys = ON`).
   - Complete **PostgreSQL 15+ / PostGIS 3+** DDL mirror provided in [`database/postgres_postgis_schema.sql`](database/postgres_postgis_schema.sql).
 - **Security & Privacy Enforced on the Backend:**
@@ -20,6 +20,7 @@ A centralized, full-stack, role-based web application for managing election chec
   - AES-256-GCM encryption at rest for sensitive ID/contact fields with role-based PII masking.
   - Protected private evidence uploads (allowlist MIME/extension, UUID filenames, non-static route) with SHA-256 integrity hashing and verification endpoint.
   - Helmet security headers, CORS restrictions, auth rate limiting, CSV formula-injection neutralization, immutable `audit_logs` and append-only `inspection_history`, and hot database backup snapshots (`VACUUM INTO`).
+- **Aadhaar Identity Match & Signed QR Verification Pass:** When an Aadhaar document is recorded against a linked driver/passenger, the holder name and 12-digit Aadhaar number must both match that person's recorded name and Aadhaar ID. Only a matched `VERIFIED` Aadhaar issues an HMAC-signed QR pass (`identity_verification_passes`), viewable/downloadable/printable by logged-in officers. The public QR lookup requires the valid signature and exposes only masked Aadhaar and minimal verification metadata; raw Aadhaar is stored AES-256-GCM encrypted.
 - **Real-Time Communication:** Socket.IO live updates for inspection create/update/submit/verify/correction, sync status, violation create/review, unresolved-vehicle arrival alerts, notifications, incidents, check post status, operational updates, and Officer ↔ Command messaging.
 - **Ethical AI Decision-Support (Advisory Only):**
   - Duplicate vehicle detection, OCR plate/document candidate extraction (prototype pattern engine ready for Tesseract), inconsistency detection, observation categorization, unusual pattern detection, and check post performance comparison.
@@ -159,7 +160,7 @@ The Render web service serves both the React client and Express API from one pub
 1. Sign in as a senior officer and assign a check post to a check post officer.
 2. Sign in as the assigned officer, open the vehicle inspection form, and verify the assigned post name and coordinates appear automatically.
 3. Capture or upload a vehicle photo, enter/confirm OCR candidate details, and save/submitting the inspection.
-4. Open Document Verification and verify RC, insurance, and identity documents manually.
+4. Open Document Verification and verify RC, insurance, and identity documents manually. For an Aadhaar document, enter the name on Aadhaar and 12-digit number for the linked driver/passenger: a mismatch is flagged/blocked from `VERIFIED`, while a match set to `VERIFIED` generates a signed QR pass (download/print, or scan to open the public masked verification page).
 5. Record cash/goods or suspected prohibited material and attach a photo/video/evidence file.
 6. Report a suspected violation, promote or review it, and attach an incident/evidence record.
 7. Switch to the senior officer/Admin account and confirm the incident, alert, evidence, and dashboard updates.

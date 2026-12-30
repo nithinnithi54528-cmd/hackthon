@@ -1,4 +1,4 @@
-// Complete relational schema for ECPMS Shivamogga (33 tables covering all required entities + centralized verification history & sync logs)
+// Complete relational schema for ECPMS Shivamogga (34 tables covering all required entities + centralized verification history & sync logs)
 // Mirrors database/postgres_postgis_schema.sql for zero-config local execution with node:sqlite.
 
 const VEHICLE_INSPECTIONS_DDL = `CREATE TABLE IF NOT EXISTS vehicle_inspections (
@@ -258,6 +258,8 @@ CREATE TABLE IF NOT EXISTS identity_documents (
   person_id INTEGER,
   document_type TEXT NOT NULL,
   document_number TEXT,
+  holder_name TEXT,
+  document_number_encrypted TEXT,
   issuing_authority TEXT,
   issue_date TEXT,
   expiry_date TEXT,
@@ -306,6 +308,28 @@ CREATE TABLE IF NOT EXISTS document_verifications (
   FOREIGN KEY (inspection_id) REFERENCES vehicle_inspections(id) ON DELETE CASCADE,
   FOREIGN KEY (verified_by) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS identity_verification_passes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pass_code TEXT UNIQUE NOT NULL,
+  document_id INTEGER NOT NULL,
+  inspection_id INTEGER NOT NULL,
+  person_type TEXT NOT NULL CHECK (person_type IN ('DRIVER','PASSENGER')),
+  person_id INTEGER,
+  person_name TEXT NOT NULL,
+  aadhaar_masked TEXT NOT NULL,
+  match_status TEXT NOT NULL DEFAULT 'MATCHED' CHECK (match_status IN ('MATCHED','MISMATCHED')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','REVOKED')),
+  issued_by INTEGER NOT NULL,
+  issued_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revoked_at TEXT,
+  FOREIGN KEY (document_id) REFERENCES identity_documents(id) ON DELETE CASCADE,
+  FOREIGN KEY (inspection_id) REFERENCES vehicle_inspections(id) ON DELETE CASCADE,
+  FOREIGN KEY (issued_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_identity_passes_code ON identity_verification_passes(pass_code);
+CREATE INDEX IF NOT EXISTS idx_identity_passes_doc ON identity_verification_passes(document_id);
 
 CREATE TABLE IF NOT EXISTS cash_inspections (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
