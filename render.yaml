@@ -4,8 +4,8 @@ services:
     runtime: node
     # Persistent disks are not available on Render free instances.
     plan: starter
-    buildCommand: cd client && yarn install && yarn build && cd ../server && yarn install
-    startCommand: cd server && yarn start
+    buildCommand: cd client && npm ci && npm run build && cd ../server && npm ci
+    startCommand: cd server && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
