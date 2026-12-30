@@ -1,0 +1,26 @@
+{
+  "name": "ecpms-shivamogga-server",
+  "version": "1.0.0",
+  "description": "Backend API & Real-Time Server for GIS-Enabled Election Check Post Management System - Shivamogga District Police",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "seed": "node src/seed.js",
+    "migrate": "node -e \"require('./src/db').initDb(); console.log('Database migrated successfully');\""
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "pg": "^8.13.3",
+    "sharp": "^0.35.6",
+    "socket.io": "^4.8.1",
+    "tesseract.js": "^7.0.0",
+    "zod": "^3.24.2"
+  }
+}
