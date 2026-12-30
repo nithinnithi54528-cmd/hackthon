@@ -11,6 +11,8 @@ import { humanizeLabel } from '../lib/format';
 
 export const CheckPostsPage: React.FC = () => {
   const { hasPerm, hasRole } = useAuth();
+  const canAssignOfficers = hasRole('ADMIN', 'SENIOR_OFFICER');
+  const canManageCheckPosts = hasPerm('checkposts:manage');
   const { toast } = useToast();
   const [params] = useSearchParams();
   const [checkPosts, setCheckPosts] = useState<CheckPost[]>([]);
@@ -54,14 +56,24 @@ export const CheckPostsPage: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const [cpRes, stRes, offRes] = await Promise.all([
-        apiFetch<{ check_posts: CheckPost[] }>('/api/check-posts'),
-        apiFetch<{ stations: PoliceStation[] }>('/api/check-posts/stations'),
-        apiFetch<{ officers: any[] }>('/api/admin/officers-directory'),
-      ]);
-      setCheckPosts(cpRes.check_posts);
-      setStations(stRes.stations);
-      setOfficers(offRes.officers);
+      const cpPromise = apiFetch<{ check_posts: CheckPost[] }>('/api/check-posts');
+      const stationPromise = apiFetch<{ stations: PoliceStation[] }>('/api/check-posts/stations');
+      if (hasRole('CHECKPOST_OFFICER')) {
+        const [cpRes, stRes] = await Promise.all([cpPromise, stationPromise]);
+        setCheckPosts(cpRes.check_posts);
+        setStations(stRes.stations);
+      } else {
+        const [cpRes, stRes, offRes] = await Promise.all([
+          cpPromise,
+          stationPromise,
+          apiFetch<{ officers: any[] }>('/api/admin/officers-directory'),
+        ]);
+        setCheckPosts(cpRes.check_posts);
+        setStations(stRes.stations);
+        setOfficers(offRes.officers);
+      }
+    } catch (err: any) {
+      toast(err.message || 'Unable to load check posts.', 'error');
     } finally {
       setLoading(false);
     }
@@ -190,8 +202,8 @@ export const CheckPostsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title={hasRole('CHECKPOST_OFFICER') ? 'My Assigned Check Post' : 'Check Post Management'}
-        subtitle={hasRole('CHECKPOST_OFFICER') ? 'View your assigned post, coordinates, and update operational status.' : 'Register election check posts, capture coordinates, allocate police stations, and assign officers.'}
+        title={hasRole('CHECKPOST_OFFICER') ? 'My Assigned Check Posts' : 'Check Post Management'}
+        subtitle={hasRole('CHECKPOST_OFFICER') ? 'View assigned posts, register new check posts, capture coordinates, and update operational status.' : 'Register election check posts, capture coordinates, allocate police stations, and assign officers.'}
         badge={<DemoBadge text="Sample Locations" />}
         actions={
           hasPerm('checkposts:manage') && (
@@ -203,8 +215,23 @@ export const CheckPostsPage: React.FC = () => {
         }
       />
 
+      {hasRole('CHECKPOST_OFFICER') && checkPosts.length > 0 && (
+        <div className="mb-4 grid gap-3 md:grid-cols-2">
+          {checkPosts.map((cp) => (
+            <div key={cp.id} className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Your Assigned Check Post</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">{cp.name} ({cp.code})</p>
+              <p className="mt-1 text-xs text-slate-600">{cp.location_desc} · {cp.taluk}</p>
+              <p className="mt-2 font-mono text-xs font-semibold text-slate-700">{cp.latitude.toFixed(6)}, {cp.longitude.toFixed(6)}</p>
+              <p className="mt-1 text-xs text-slate-600">Jurisdiction: {cp.jurisdiction || 'Not specified'}</p>
+              <div className="mt-3"><Badge status={cp.operational_status} /></div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {checkPosts.length === 0 ? (
-        <EmptyState title="No check posts assigned or registered" description="Contact a Senior Officer or Administrator to allocate a check post." />
+        <EmptyState title="No check posts assigned or registered" description="Use Register Check Post to add a new check post, or contact a Senior Officer or Administrator to allocate one." />
       ) : (
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
@@ -249,7 +276,7 @@ export const CheckPostsPage: React.FC = () => {
                           cp.assigned_officers.map((o) => (
                             <div key={o.assignment_id} className="flex items-center justify-between gap-2 rounded bg-slate-100 px-2 py-0.5 text-[11px]">
                               <span className="font-medium text-slate-800">{o.full_name}</span>
-                              {hasPerm('checkposts:manage') && (
+                              {canAssignOfficers && (
                                 <button onClick={() => handleUnassign(cp.id, o.assignment_id)} className="text-slate-400 hover:text-rose-600" title="Remove">
                                   <Trash2 className="h-3 w-3" />
                                 </button>
@@ -309,22 +336,22 @@ export const CheckPostsPage: React.FC = () => {
                             Status
                           </button>
                         )}
-                        {hasPerm('checkposts:manage') && (
-                          <>
-                            <button
-                              onClick={() => {
-                                setAssignModalCp(cp);
-                                setAssignForm({ user_id: officers[0]?.id ? String(officers[0].id) : '', assignment_role: 'POST_INCHARGE', shift: 'MORNING' });
-                              }}
-                              className="btn-secondary !px-2 !py-1 text-xs"
-                              title="Assign officer"
-                            >
-                              <UserPlus className="h-3.5 w-3.5" />
-                            </button>
-                            <button onClick={() => openEdit(cp)} className="btn-secondary !px-2 !py-1 text-xs" title="Edit check post">
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                          </>
+                        {canAssignOfficers && (
+                          <button
+                            onClick={() => {
+                              setAssignModalCp(cp);
+                              setAssignForm({ user_id: officers[0]?.id ? String(officers[0].id) : '', assignment_role: 'POST_INCHARGE', shift: 'MORNING' });
+                            }}
+                            className="btn-secondary !px-2 !py-1 text-xs"
+                            title="Assign officer"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canManageCheckPosts && (
+                          <button onClick={() => openEdit(cp)} className="btn-secondary !px-2 !py-1 text-xs" title="Edit check post">
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
                         )}
                       </div>
                     </td>

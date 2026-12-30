@@ -557,6 +557,16 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN ('inspections:ver
 WHERE r.code IN ('ADMIN','SENIOR_OFFICER')
 ON CONFLICT DO NOTHING;
 
+-- Check Post Officers can register new check posts (creator is auto-assigned as Post In-Charge)
+INSERT INTO permissions (code, module, description) VALUES
+  ('checkposts:manage', 'CHECKPOSTS', 'Register and edit check posts and assignments')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'checkposts:manage'
+WHERE r.code = 'CHECKPOST_OFFICER'
+ON CONFLICT DO NOTHING;
+
 -- Supabase API hardening for this prototype's custom Express authentication.
 -- The browser's publishable key must not read or write operational records
 -- directly. The Express server should connect using a server-side PostgreSQL

@@ -226,6 +226,18 @@ function ensureCentralPermissions(db) {
       }
     }
   }
+
+  // Allow Check Post Officers to register new check posts
+  const officerRole = db.prepare("SELECT id FROM roles WHERE code = 'CHECKPOST_OFFICER'").get();
+  if (officerRole) {
+    db.prepare('INSERT OR IGNORE INTO permissions (code, module, description) VALUES (?, ?, ?)').run(
+      'checkposts:manage',
+      'checkposts',
+      'Register and edit check posts and assignments'
+    );
+    const cpManage = db.prepare("SELECT id FROM permissions WHERE code = 'checkposts:manage'").get();
+    db.prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)').run(officerRole.id, cpManage.id);
+  }
 }
 
 function buildBackfillSnapshot(db, inspection) {
@@ -394,6 +406,23 @@ function initDb() {
     db.exec(SCHEMA_SQL);
     migrateCheckPostStatuses(db);
     migrateViolations(db);
+    if (!getTableSql(db, 'password_reset_requests')) {
+      db.exec(`CREATE TABLE IF NOT EXISTS password_reset_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL,
+        email TEXT,
+        badge_number TEXT,
+        reason TEXT,
+        status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','COMPLETED')),
+        user_id INTEGER,
+        reviewed_by INTEGER,
+        review_notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        resolved_at TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (reviewed_by) REFERENCES users(id)
+      )`);
+    }
     const driverColumns = getColumns(db, 'drivers');
     if (driverColumns.length) {
       if (!driverColumns.includes('licence_issue_date')) db.exec('ALTER TABLE drivers ADD COLUMN licence_issue_date TEXT');

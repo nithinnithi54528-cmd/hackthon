@@ -8,6 +8,37 @@ const { logAudit, logAuditReq } = require('../services/audit');
 
 const router = express.Router();
 
+const resetRequestSchema = z.object({
+  username: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().optional().nullable(),
+  badge_number: z.string().trim().max(40).optional().nullable(),
+  reason: z.string().trim().min(5).max(300),
+});
+
+router.post('/forgot-password', validateBody(resetRequestSchema), (req, res) => {
+  const db = getDb();
+  const d = req.validated;
+  const user = db.prepare('SELECT id, username FROM users WHERE username = ?').get(d.username);
+  const info = db.prepare(`
+    INSERT INTO password_reset_requests (username, email, badge_number, reason, status, user_id)
+    VALUES (?, ?, ?, ?, 'PENDING', ?)
+  `).run(d.username, d.email || null, d.badge_number || null, d.reason, user?.id || null);
+
+  logAudit({
+    actorId: user?.id || null,
+    actorUsername: d.username,
+    actorRole: null,
+    action: 'PASSWORD_RESET_REQUESTED',
+    entityType: 'PASSWORD_RESET',
+    entityId: String(info.lastInsertRowid),
+    ipAddress: req.ip,
+  });
+
+  res.status(202).json({
+    message: 'If the account exists, an administrator will review this request. Do not share passwords in this form.',
+  });
+});
+
 const loginSchema = z.object({
   username: z.string().trim().min(2).max(100),
   password: z.string().min(4).max(128),

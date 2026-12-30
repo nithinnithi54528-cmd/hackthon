@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Users, Shield, Building2, Settings, ScrollText, Database, Plus, CheckCircle2, Lock } from 'lucide-react';
+import { Users, Shield, Building2, Settings, ScrollText, Database, Plus, CheckCircle2, Lock, KeyRound } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { PageHeader, Badge, Modal, LoadingSpinner, AdvisoryBanner } from '../components/ui';
 import { useToast } from '../components/ui/Toast';
 
-type AdminTab = 'users' | 'roles' | 'stations' | 'configs' | 'audit' | 'backups';
+type AdminTab = 'users' | 'roles' | 'stations' | 'resets' | 'configs' | 'audit' | 'backups';
 
 export const AdministrationPage: React.FC = () => {
   const { hasRole } = useAuth();
@@ -22,6 +22,9 @@ export const AdministrationPage: React.FC = () => {
   const [configs, setConfigs] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
   const [backups, setBackups] = useState<any[]>([]);
+  const [resetRequests, setResetRequests] = useState<any[]>([]);
+  const [resetModal, setResetModal] = useState<any | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
 
   const [userModal, setUserModal] = useState(false);
   const [userForm, setUserForm] = useState({
@@ -52,18 +55,20 @@ export const AdministrationPage: React.FC = () => {
       const stRes = await apiFetch('/api/check-posts/stations');
       setStations(stRes.stations);
       if (isAdmin) {
-        const [uRes, rRes, cRes, aRes, bRes] = await Promise.all([
+        const [uRes, rRes, cRes, aRes, bRes, rrRes] = await Promise.all([
           apiFetch('/api/admin/users'),
           apiFetch('/api/admin/roles'),
           apiFetch('/api/admin/configs'),
           apiFetch('/api/admin/audit-logs?limit=150'),
           apiFetch('/api/admin/backups'),
+          apiFetch('/api/admin/password-reset-requests'),
         ]);
         setUsers(uRes.users);
         setRolesData(rRes);
         setConfigs(cRes.configs);
         setLogs(aRes.logs);
         setBackups(bRes.backups);
+        setResetRequests(rrRes.requests);
       }
     } finally {
       setLoading(false);
@@ -152,6 +157,30 @@ export const AdministrationPage: React.FC = () => {
     }
   };
 
+  const resolveReset = async (status: 'COMPLETED' | 'REJECTED') => {
+    if (!resetModal) return;
+    if (status === 'COMPLETED' && resetPassword.length < 8) {
+      toast('Temporary password must contain at least 8 characters.', 'error');
+      return;
+    }
+    try {
+      await apiFetch(`/api/admin/password-reset-requests/${resetModal.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          temporary_password: status === 'COMPLETED' ? resetPassword : null,
+          review_notes: status === 'COMPLETED' ? 'Identity reviewed and temporary password assigned.' : 'Reset request rejected after review.',
+        }),
+      });
+      toast(status === 'COMPLETED' ? 'Temporary password assigned and active sessions revoked.' : 'Reset request rejected.');
+      setResetModal(null);
+      setResetPassword('');
+      load();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    }
+  };
+
   const verifyBackup = async (id: number) => {
     try {
       const res = await apiFetch(`/api/admin/backups/${id}/verify`, { method: 'POST' });
@@ -165,6 +194,7 @@ export const AdministrationPage: React.FC = () => {
     { id: 'users', label: 'Users', icon: Users, adminOnly: true },
     { id: 'roles', label: 'Roles & Permissions', icon: Shield, adminOnly: true },
     { id: 'stations', label: 'Police Stations', icon: Building2 },
+    { id: 'resets', label: 'Password Resets', icon: KeyRound, adminOnly: true },
     { id: 'configs', label: 'System Config', icon: Settings, adminOnly: true },
     { id: 'audit', label: 'Audit Logs', icon: ScrollText, adminOnly: true },
     { id: 'backups', label: 'Backup & Recovery', icon: Database, adminOnly: true },
@@ -313,6 +343,44 @@ export const AdministrationPage: React.FC = () => {
             </>
           )}
 
+          {tab === 'resets' && isAdmin && (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    <th className="th">Username</th>
+                    <th className="th">Identity Details</th>
+                    <th className="th">Reason</th>
+                    <th className="th">Status</th>
+                    <th className="th">Requested</th>
+                    <th className="th text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resetRequests.map((request) => (
+                    <tr key={request.id} className="hover:bg-slate-50">
+                      <td className="td text-xs font-mono font-semibold">{request.username}</td>
+                      <td className="td text-xs"><div>{request.matched_user_name || 'No matched account'}</div><div className="text-slate-500">{request.email || 'No email'} · Badge: {request.badge_number || '—'}</div></td>
+                      <td className="td text-xs max-w-xs">{request.reason}</td>
+                      <td className="td"><Badge status={request.status === 'COMPLETED' ? 'APPROVED' : request.status} /></td>
+                      <td className="td text-xs text-slate-500">{formatDateTime(request.created_at)}</td>
+                      <td className="td text-right">
+                        {request.status === 'PENDING' && request.user_id && (
+                          <button onClick={() => { setResetModal(request); setResetPassword(''); }} className="btn-primary !px-2.5 !py-1 text-xs">
+                            <KeyRound className="h-3.5 w-3.5" /> Resolve
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {resetRequests.length === 0 && (
+                    <tr><td colSpan={6} className="p-8 text-center text-xs text-slate-400">No password reset requests.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {tab === 'configs' && isAdmin && (
             <div className="p-5 space-y-3">
               {configs.map((c) => (
@@ -406,6 +474,24 @@ export const AdministrationPage: React.FC = () => {
           )}
         </div>
       )}
+
+      <Modal open={Boolean(resetModal)} onClose={() => setResetModal(null)} title={`Resolve Password Reset — ${resetModal?.username || ''}`} size="md">
+        <div className="space-y-4">
+          <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <div><strong>User:</strong> {resetModal?.matched_user_name || resetModal?.username}</div>
+            <div><strong>Reason:</strong> {resetModal?.reason}</div>
+          </div>
+          <div>
+            <label className="label">Temporary Password *</label>
+            <input type="password" minLength={8} value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} className="input" placeholder="Minimum 8 characters" />
+            <p className="mt-1 text-[11px] text-slate-500">This password replaces the account password and revokes active sessions.</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => resolveReset('REJECTED')} className="btn-secondary">Reject</button>
+            <button type="button" disabled={resetPassword.length < 8} onClick={() => resolveReset('COMPLETED')} className="btn-primary">Assign Temporary Password</button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Create User Modal */}
       <Modal open={userModal} onClose={() => setUserModal(false)} title="Create New User Account">

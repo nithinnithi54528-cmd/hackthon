@@ -325,9 +325,6 @@ export const VehicleInspectionPage: React.FC = () => {
     setOcrReview(null);
     setObsCategory('');
     setDlLookupNote('');
-    liveCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-    liveCameraStreamRef.current = null;
-    setLiveCameraOpen(false);
   };
 
   const openNew = (prefill?: { registration_number?: string; check_post_id?: string }) => {
@@ -347,79 +344,8 @@ export const VehicleInspectionPage: React.FC = () => {
 
   const [inspectionPhoto, setInspectionPhoto] = useState<File | null>(null);
   const [inspectionPhotoPreview, setInspectionPhotoPreview] = useState('');
-  const inspectionCameraRef = useRef<HTMLInputElement | null>(null);
   const inspectionUploadRef = useRef<HTMLInputElement | null>(null);
-  const liveCameraVideoRef = useRef<HTMLVideoElement | null>(null);
-  const liveCameraCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const liveCameraStreamRef = useRef<MediaStream | null>(null);
-  const [liveCameraOpen, setLiveCameraOpen] = useState(false);
-  const [liveCameraError, setLiveCameraError] = useState('');
   const [dlLookupNote, setDlLookupNote] = useState<string>('');
-
-  useEffect(() => {
-    if (!liveCameraOpen || !liveCameraVideoRef.current || !liveCameraStreamRef.current) return;
-    liveCameraVideoRef.current.srcObject = liveCameraStreamRef.current;
-    liveCameraVideoRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [liveCameraOpen]);
-
-  useEffect(() => {
-    return () => {
-      liveCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
-
-  const openLiveCamera = async () => {
-    setLiveCameraError('');
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setLiveCameraError('Live camera is not supported by this browser. Use Upload Existing Photo.');
-      return;
-    }
-    try {
-      liveCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
-      liveCameraStreamRef.current = stream;
-      setLiveCameraOpen(true);
-    } catch (err: any) {
-      setLiveCameraError(err?.name === 'NotAllowedError'
-        ? 'Camera permission denied. Allow camera access or use Upload Existing Photo.'
-        : 'Could not open the camera. Check another app is not using it.');
-    }
-  };
-
-  const closeLiveCamera = () => {
-    liveCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-    liveCameraStreamRef.current = null;
-    setLiveCameraOpen(false);
-  };
-
-  const captureLivePhoto = () => {
-    const video = liveCameraVideoRef.current;
-    const canvas = liveCameraCanvasRef.current;
-    if (!video || !canvas || video.videoWidth === 0) {
-      setLiveCameraError('Camera is not ready yet. Wait a moment and try again.');
-      return;
-    }
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        setLiveCameraError('Photo capture failed. Try again or upload an existing photo.');
-        return;
-      }
-      const file = new File([blob], `vehicle-inspection-${Date.now()}.jpg`, { type: 'image/jpeg' });
-      setInspectionPhoto(file);
-      if (inspectionPhotoPreview) URL.revokeObjectURL(inspectionPhotoPreview);
-      setInspectionPhotoPreview(URL.createObjectURL(blob));
-      closeLiveCamera();
-      handleOcrUpload(file);
-    }, 'image/jpeg', 0.92);
-  };
 
   const lookupDriverByDl = async (dl: string) => {
     if (dl.trim().length < 4) {
@@ -476,6 +402,11 @@ export const VehicleInspectionPage: React.FC = () => {
       const applied: string[] = [];
       const isDl = String(ex.document_type || '').toLowerCase().includes('lic');
       const licence = ex.licence_number || (isDl ? ex.document_number : '');
+      // Driver ID fields must only come from identity documents, never from RC/insurance/policy numbers.
+      const isIdentityDoc = isDl || ex.doc_category === 'IDENTITY';
+      const mappedIdType = ex.document_type === 'Aadhaar' ? 'Government ID' : ex.document_type;
+      const validIdType = ['Driving Licence', 'Voter ID', 'Passport', 'Government ID'].includes(mappedIdType) ? mappedIdType : '';
+      const identityNumber = isIdentityDoc ? (ex.licence_number || ex.document_number || '') : '';
       setForm((f) => ({
         ...f,
         registration_number: ex.registration_number || f.registration_number,
@@ -484,11 +415,11 @@ export const VehicleInspectionPage: React.FC = () => {
         driver_name: ex.driver_name || f.driver_name,
         driver_licence: licence || f.driver_licence,
         driver_licence_expiry: isDl && ex.expiry_date ? ex.expiry_date : f.driver_licence_expiry,
-        driver_licence_issue_date: ex.issue_date || f.driver_licence_issue_date,
+        driver_licence_issue_date: isDl && ex.issue_date ? ex.issue_date : f.driver_licence_issue_date,
         driver_address: ex.driver_address || f.driver_address,
         driver_relation_name: ex.relation_name || f.driver_relation_name,
-        driver_id_number: ex.licence_number || ex.document_number || f.driver_id_number,
-        driver_id_type: ex.document_type || f.driver_id_type,
+        driver_id_number: identityNumber || f.driver_id_number,
+        driver_id_type: (isIdentityDoc && validIdType) || f.driver_id_type,
         driver_contact: ex.contact || f.driver_contact,
         driver_dob: ex.date_of_birth || f.driver_dob,
         driver_blood_group: ex.blood_group || f.driver_blood_group,
@@ -507,7 +438,7 @@ export const VehicleInspectionPage: React.FC = () => {
       if (ex.driver_address) applied.push(`Address ${ex.driver_address}`);
       if (ex.date_of_birth) applied.push(`DOB ${ex.date_of_birth}`);
       if (ex.blood_group) applied.push(`Blood group ${ex.blood_group}`);
-      if (ex.licence_number || ex.document_number) applied.push(`ID Number ${ex.licence_number || ex.document_number}`);
+      if (identityNumber) applied.push(`ID Number ${identityNumber}`);
       if (ex.issue_date) applied.push(`Issue ${ex.issue_date}`);
       if (ex.expiry_date) applied.push(`Expiry ${ex.expiry_date}`);
       if (ex.contact) applied.push(`Contact ${ex.contact}`);
@@ -588,10 +519,21 @@ export const VehicleInspectionPage: React.FC = () => {
       toast('Select the check post first.', 'error');
       return;
     }
+    if (user?.role_code === 'CHECKPOST_OFFICER') {
+      const assignedPost = checkPosts.find((cp) => String(cp.id) === String(form.check_post_id));
+      if (!assignedPost) {
+        await refreshUser();
+        toast('This check post is not currently assigned to you. Select an assigned check post.', 'error');
+        return;
+      }
+    }
     if (form.registration_number.trim().length < 4) {
       toast('Enter a valid vehicle registration number.', 'error');
       return;
     }
+    const assignedPostId = user?.role_code === 'CHECKPOST_OFFICER'
+      ? checkPosts.find((cp) => String(cp.id) === String(form.check_post_id))?.id
+      : Number(form.check_post_id);
     setSaving(true);
     try {
       const cleanDocs = docs
@@ -605,7 +547,7 @@ export const VehicleInspectionPage: React.FC = () => {
           remarks: d.remarks.trim() || null,
         }));
       const payload = {
-        check_post_id: Number(form.check_post_id),
+        check_post_id: Number(assignedPostId ?? form.check_post_id),
         registration_number: form.registration_number.trim().toUpperCase(),
         vehicle_type: form.vehicle_type,
         owner_name: form.owner_name || null,
@@ -662,9 +604,6 @@ export const VehicleInspectionPage: React.FC = () => {
       setInspectionPhotoPreview('');
       setOcrReview(null);
       setDlLookupNote('');
-      liveCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-      liveCameraStreamRef.current = null;
-      setLiveCameraOpen(false);
       setNewOpen(false);
       await fetchList(true);
       if (res.id) openDetail(res.id, true);
@@ -935,9 +874,6 @@ export const VehicleInspectionPage: React.FC = () => {
           setNewOpen(false);
           setInspectionPhoto(null);
           setInspectionPhotoPreview('');
-          liveCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-          liveCameraStreamRef.current = null;
-          setLiveCameraOpen(false);
         }}
         title="Record Vehicle Inspection at Check Post"
         subtitle="Auto-captured: check post, police station, inspecting officer, date/time and unique inspection reference. Vehicle history is linked automatically."
@@ -966,9 +902,9 @@ export const VehicleInspectionPage: React.FC = () => {
                 <option value="INSURANCE">Insurance Document</option>
                 <option value="OTHER">Other Document</option>
               </select>
-              <button type="button" disabled={ocrLoading} onClick={openLiveCamera} className="btn-secondary shrink-0 !py-1.5 text-xs">
-              {ocrLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
-                {ocrLoading ? 'Scanning...' : 'Open Camera'}
+              <button type="button" disabled={ocrLoading} onClick={() => inspectionUploadRef.current?.click()} className="btn-secondary shrink-0 !py-1.5 text-xs">
+                {ocrLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                {ocrLoading ? 'Scanning...' : 'Upload Photo'}
               </button>
             </div>
           </div>
@@ -1262,7 +1198,6 @@ export const VehicleInspectionPage: React.FC = () => {
           {/* Inspection Photo Capture / Upload */}
           <div className="rounded-xl border border-slate-200 p-4">
             <label className="label">Vehicle / Inspection Photo (Saved as Protected Evidence · Details Auto-Extracted)</label>
-            <canvas ref={liveCameraCanvasRef} className="hidden" />
             <input
               ref={inspectionUploadRef}
               type="file"
@@ -1276,30 +1211,15 @@ export const VehicleInspectionPage: React.FC = () => {
                 if (file && file.type.startsWith('image/')) handleOcrUpload(file);
               }}
             />
-            {liveCameraError && (
-              <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{liveCameraError}</div>
-            )}
-
-            {liveCameraOpen ? (
-              <div className="mb-3 rounded-lg border border-slate-300 bg-slate-950 p-3">
-                <video ref={liveCameraVideoRef} autoPlay muted playsInline className="aspect-video w-full rounded-md bg-black object-contain" />
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button type="button" onClick={captureLivePhoto} className="btn-primary justify-center">
-                    <Camera className="h-4 w-4" /> Capture Photo
-                  </button>
-                  <button type="button" onClick={closeLiveCamera} className="btn-secondary justify-center">Close Camera</button>
-                </div>
-              </div>
-            ) : (
-              <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button type="button" onClick={openLiveCamera} className="btn-secondary justify-center py-3">
-                  <Camera className="h-4 w-4" /> Open Live Camera
-                </button>
-                <button type="button" onClick={() => inspectionUploadRef.current?.click()} className="btn-secondary justify-center py-3">
-                  <Upload className="h-4 w-4" /> Upload Existing Photo
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              disabled={ocrLoading}
+              onClick={() => inspectionUploadRef.current?.click()}
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-blue-300 bg-blue-50 px-4 py-5 text-sm font-bold text-blue-700 transition hover:border-blue-500 hover:bg-blue-100"
+            >
+              {ocrLoading ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+              {ocrLoading ? 'Scanning Photo...' : 'Upload Photo'}
+            </button>
             {inspectionPhotoPreview && (
               <div className="mt-3">
                 <img src={inspectionPhotoPreview} alt="Inspection vehicle preview" className="h-52 w-full rounded-lg border border-slate-200 bg-slate-900 object-contain" />

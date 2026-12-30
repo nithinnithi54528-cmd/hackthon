@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Lock, UserCheck, Eye, EyeOff, ArrowRight, Info, Radio, MapPin, CheckCircle2, LoaderCircle } from 'lucide-react';
+import { Shield, Lock, UserCheck, Eye, EyeOff, ArrowRight, Info, Radio, MapPin, CheckCircle2, LoaderCircle, KeyRound } from 'lucide-react';
+import { Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
+import { apiFetch } from '../lib/api';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -11,6 +13,27 @@ export const LoginPage: React.FC = () => {
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
+  const [resetForm, setResetForm] = useState({ username: '', email: '', badge_number: '', reason: '' });
+
+  const handleResetRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetMessage('');
+    setResetSubmitting(true);
+    try {
+      const res = await apiFetch('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify(resetForm),
+      });
+      setResetMessage(res.message);
+    } catch (err: any) {
+      setResetMessage(err.message || 'Unable to submit password reset request.');
+    } finally {
+      setResetSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,6 +191,12 @@ export const LoginPage: React.FC = () => {
                 </div>
               </div>
 
+              <div className="flex justify-end">
+                <button type="button" onClick={() => { setResetForm((f) => ({ ...f, username })); setResetOpen(true); }} className="text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline">
+                  Forgot password?
+                </button>
+              </div>
+
               <button type="submit" disabled={submitting || !username.trim() || !password} className="btn-primary w-full py-3 text-base">
                 {submitting ? (
                   <><LoaderCircle className="h-4 w-4 animate-spin" /> Authenticating...</>
@@ -185,6 +214,38 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <Modal open={resetOpen} onClose={() => setResetOpen(false)} title="Request Password Reset" subtitle="Your identity is reviewed by an Administrator. Password reset requests are audited.">
+        <form onSubmit={handleResetRequest} className="space-y-4">
+          <div>
+            <label className="label">Username *</label>
+            <input required value={resetForm.username} onChange={(e) => setResetForm({ ...resetForm, username: e.target.value })} className="input" />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label">Registered Email</label>
+              <input type="email" value={resetForm.email} onChange={(e) => setResetForm({ ...resetForm, email: e.target.value })} className="input" />
+            </div>
+            <div>
+              <label className="label">Badge Number</label>
+              <input value={resetForm.badge_number} onChange={(e) => setResetForm({ ...resetForm, badge_number: e.target.value })} className="input" />
+            </div>
+          </div>
+          <div>
+            <label className="label">Reason *</label>
+            <textarea required minLength={5} rows={3} value={resetForm.reason} onChange={(e) => setResetForm({ ...resetForm, reason: e.target.value })} placeholder="Brief reason for the reset request" className="input" />
+          </div>
+          {resetMessage && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">{resetMessage}</div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setResetOpen(false)} className="btn-secondary">Close</button>
+            <button type="submit" disabled={resetSubmitting} className="btn-primary">
+              {resetSubmitting ? 'Submitting...' : 'Submit Reset Request'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

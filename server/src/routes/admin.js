@@ -31,6 +31,55 @@ router.get('/officers-directory', (req, res) => {
 });
 
 // Full user management (ADMIN only)
+router.get('/password-reset-requests', requireRoles('ADMIN'), (_req, res) => {
+  const db = getDb();
+  const requests = db.prepare(`
+    SELECT pr.*, u.full_name AS matched_user_name,
+           ru.full_name AS reviewed_by_name
+    FROM password_reset_requests pr
+    LEFT JOIN users u ON u.id = pr.user_id
+    LEFT JOIN users ru ON ru.id = pr.reviewed_by
+    ORDER BY pr.id DESC
+  `).all();
+  res.json({ requests });
+});
+
+const resolveResetSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED', 'COMPLETED']),
+  temporary_password: z.string().min(8).max(128).optional().nullable(),
+  review_notes: z.string().trim().max(500).optional().nullable(),
+});
+
+router.patch('/password-reset-requests/:id', requireRoles('ADMIN'), validateBody(resolveResetSchema), (req, res) => {
+  const db = getDb();
+  const id = safeInt(req.params.id);
+  const request = db.prepare('SELECT * FROM password_reset_requests WHERE id = ?').get(id);
+  if (!request) return res.status(404).json({ error: 'Password reset request not found.' });
+  if (!request.user_id) return res.status(400).json({ error: 'No matching user account is linked to this request.' });
+
+  const d = req.validated;
+  if (d.status === 'COMPLETED' && d.temporary_password) {
+    db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(hashPassword(d.temporary_password), request.user_id);
+    db.prepare("UPDATE user_sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL")
+      .run(request.user_id);
+  }
+
+  db.prepare(`
+    UPDATE password_reset_requests
+    SET status = ?, reviewed_by = ?, review_notes = ?, resolved_at = datetime('now')
+    WHERE id = ?
+  `).run(d.status, req.user.id, d.review_notes || null, id);
+
+  logAuditReq(req, 'PASSWORD_RESET_REQUEST_RESOLVED', 'PASSWORD_RESET', id, {
+    status: d.status,
+    username: request.username,
+    temporary_password_assigned: d.status === 'COMPLETED' && Boolean(d.temporary_password),
+  });
+
+  res.json({ message: `Password reset request marked ${d.status}.` });
+});
+
 router.get('/users', requireRoles('ADMIN'), (_req, res) => {
   const db = getDb();
   const users = db

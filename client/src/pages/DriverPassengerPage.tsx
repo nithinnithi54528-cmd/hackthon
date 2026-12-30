@@ -29,6 +29,10 @@ export const DriverPassengerPage: React.FC = () => {
     id_number: '',
     licence_number: '',
     licence_expiry: '',
+    licence_issue_date: '',
+    date_of_birth: '',
+    blood_group: '',
+    relation_name: '',
     contact: '',
     address_summary: '',
     remarks: '',
@@ -74,6 +78,10 @@ export const DriverPassengerPage: React.FC = () => {
           id_number: form.id_number || null,
           licence_number: form.licence_number || null,
           licence_expiry: form.licence_expiry || null,
+          licence_issue_date: tab === 'drivers' ? form.licence_issue_date || null : null,
+          date_of_birth: tab === 'drivers' ? form.date_of_birth || null : null,
+          blood_group: tab === 'drivers' ? form.blood_group || null : null,
+          relation_name: tab === 'drivers' ? form.relation_name || null : form.relation_or_role || null,
           contact: form.contact || null,
           address_summary: form.address_summary || null,
           remarks: form.remarks || null,
@@ -81,7 +89,7 @@ export const DriverPassengerPage: React.FC = () => {
       });
       toast(`${tab === 'drivers' ? 'Driver' : 'Passenger'} record encrypted & saved.`);
       setAddOpen(false);
-      setForm((f) => ({ ...f, full_name: '', id_number: '', licence_number: '', contact: '', remarks: '' }));
+      setForm((f) => ({ ...f, full_name: '', relation_or_role: 'Co-passenger', id_type: tab === 'drivers' ? 'Driving Licence' : 'Voter ID', id_number: '', licence_number: '', licence_expiry: '', licence_issue_date: '', date_of_birth: '', blood_group: '', relation_name: '', contact: '', address_summary: '', remarks: '' }));
       load();
     } catch (err: any) {
       if (err.status === 409) {
@@ -115,7 +123,7 @@ export const DriverPassengerPage: React.FC = () => {
               </button>
             )}
             {hasPerm('persons:write') && (
-              <button onClick={() => setAddOpen(true)} className="btn-primary">
+              <button onClick={() => { setForm((f) => ({ ...f, id_type: tab === 'drivers' ? 'Driving Licence' : 'Voter ID', relation_or_role: tab === 'passengers' ? 'Co-passenger' : f.relation_or_role })); setAddOpen(true); }} className="btn-primary">
                 <Plus className="h-4 w-4" />
                 Add {tab === 'drivers' ? 'Driver' : 'Passenger'}
               </button>
@@ -259,6 +267,7 @@ export const DriverPassengerPage: React.FC = () => {
         onClose={() => setAddOpen(false)}
         title={`Add ${tab === 'drivers' ? 'Driver' : 'Passenger'} Record`}
         subtitle="Identification and contact details are encrypted before storage."
+        size="lg"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div>
@@ -284,8 +293,12 @@ export const DriverPassengerPage: React.FC = () => {
             <div><label className="label">Contact (Authorized)</label><input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} className="input" /></div>
             {tab === 'drivers' ? (
               <>
-                <div><label className="label">Driving Licence No</label><input value={form.licence_number} onChange={(e) => setForm({ ...form, licence_number: e.target.value })} className="input" /></div>
+                <div><label className="label">Driving Licence No</label><input value={form.licence_number} onChange={(e) => setForm({ ...form, licence_number: e.target.value.toUpperCase() })} className="input font-mono uppercase" /></div>
+                <div><label className="label">Licence Issue Date</label><input type="date" value={form.licence_issue_date} onChange={(e) => setForm({ ...form, licence_issue_date: e.target.value })} className="input" /></div>
                 <div><label className="label">Licence Expiry</label><input type="date" value={form.licence_expiry} onChange={(e) => setForm({ ...form, licence_expiry: e.target.value })} className="input" /></div>
+                <div><label className="label">Date of Birth</label><input type="date" value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} className="input" /></div>
+                <div><label className="label">Blood Group</label><input value={form.blood_group} onChange={(e) => setForm({ ...form, blood_group: e.target.value.toUpperCase() })} placeholder="e.g. O+" className="input" /></div>
+                <div><label className="label">Father / Mother / Spouse Name</label><input value={form.relation_name} onChange={(e) => setForm({ ...form, relation_name: e.target.value })} className="input" /></div>
               </>
             ) : (
               <div><label className="label">Relation / Role</label><input value={form.relation_or_role} onChange={(e) => setForm({ ...form, relation_or_role: e.target.value })} className="input" /></div>

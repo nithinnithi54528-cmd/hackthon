@@ -229,7 +229,7 @@ function seed({ force = false }) {
 
     // Check Post Officer permissions
     const officerPerms = [
-      'checkposts:read','checkposts:status','inspections:read','inspections:create','inspections:update',
+      'checkposts:read','checkposts:manage','checkposts:status','inspections:read','inspections:create','inspections:update',
       'persons:read','persons:write','documents:verify','cashgoods:manage',
       'violations:read','violations:create','incidents:read','incidents:create','incidents:update',
       'evidence:upload','evidence:read','monitoring:read','monitoring:write','reports:read',

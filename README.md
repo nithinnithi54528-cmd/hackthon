@@ -130,8 +130,20 @@ Every inspection carries a unique reference ID and the originating check post ID
 > - Document verification uses a **manual officer workflow** (no external Vahan/Sarathi/UIDAI API is connected in this prototype).
 > - Simulated traffic pulses from the Live Monitoring screen are explicitly tagged as **Simulated / Demo**.
 > - Only the check post officer role (`inspections:create`) can create new inspections; senior officers verify, review, and manage synchronization.
+> - Check Post Officers can also register new check posts and are auto-assigned to posts they create; officer assignment management remains restricted to Admin and Senior Officers.
 
 ---
+
+## Render Deployment
+
+1. Push this repository to GitHub.
+2. In Render, create a **Blueprint** from `render.yaml`.
+3. Set `CORS_ORIGIN` to the public Render URL, for example `https://ecpms-shivamogga.onrender.com`.
+4. Set `PII_ENCRYPTION_KEY` to exactly 64 hexadecimal characters.
+5. Set `JWT_SECRET` to a strong random value.
+6. Use the configured `/var/data` persistent disk for SQLite database, uploads, and backups.
+
+The Render web service serves both the React client and Express API from one public HTTPS URL.
 
 ## Production Security Before Real Use
 

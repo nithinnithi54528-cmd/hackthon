@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const { getDb } = require('../db');
-const { authenticate, requirePermissions, canAccessCheckPost } = require('../middleware/auth');
+const { authenticate, requirePermissions, requireRoles, canAccessCheckPost } = require('../middleware/auth');
 const { validateBody, safeInt } = require('../middleware/validate');
 const { logAuditReq } = require('../services/audit');
 const { emitEvent } = require('../services/realtime');
@@ -237,6 +237,12 @@ router.post('/', requirePermissions('checkposts:manage'), validateBody(createCpS
       );
 
     const created = db.prepare('SELECT * FROM check_posts WHERE id = ?').get(info.lastInsertRowid);
+    if (req.user.role_code === 'CHECKPOST_OFFICER') {
+      db.prepare(
+        `INSERT INTO officer_assignments (check_post_id, user_id, assignment_role, shift, is_active, assigned_by)
+         VALUES (?, ?, 'POST_INCHARGE', 'ROTATING', 1, ?)`
+      ).run(created.id, req.user.id, req.user.id);
+    }
     logAuditReq(req, 'CHECKPOST_CREATED', 'CHECK_POST', info.lastInsertRowid, { code: created.code, name: created.name });
     emitEvent('checkpost:updated', { action: 'created', check_post: created });
     res.status(201).json({ check_post: created, message: 'Check post registered successfully.' });
@@ -255,6 +261,9 @@ router.patch('/:id', requirePermissions('checkposts:manage'), validateBody(updat
   const db = getDb();
   const existing = db.prepare('SELECT * FROM check_posts WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'Check post not found.' });
+  if (req.user.role_code === 'CHECKPOST_OFFICER' && !canAccessCheckPost(req.user, id)) {
+    return res.status(403).json({ error: 'You can only edit check posts assigned to you.' });
+  }
 
   const d = req.validated;
   db.prepare(
@@ -330,7 +339,7 @@ const assignSchema = z.object({
   shift: z.enum(['MORNING', 'EVENING', 'NIGHT', 'ROTATING']).default('MORNING'),
 });
 
-router.post('/:id/assignments', requirePermissions('checkposts:manage'), validateBody(assignSchema), (req, res) => {
+router.post('/:id/assignments', requireRoles('ADMIN', 'SENIOR_OFFICER'), validateBody(assignSchema), (req, res) => {
   const id = safeInt(req.params.id);
   const d = req.validated;
   const db = getDb();
@@ -359,7 +368,7 @@ router.post('/:id/assignments', requirePermissions('checkposts:manage'), validat
   res.status(201).json({ id: Number(info.lastInsertRowid), message: `${officer.full_name} assigned to ${cp.name}.` });
 });
 
-router.delete('/:id/assignments/:assignmentId', requirePermissions('checkposts:manage'), (req, res) => {
+router.delete('/:id/assignments/:assignmentId', requireRoles('ADMIN', 'SENIOR_OFFICER'), (req, res) => {
   const db = getDb();
   const assignment = db.prepare('SELECT user_id FROM officer_assignments WHERE id = ? AND check_post_id = ?').get(safeInt(req.params.assignmentId), safeInt(req.params.id));
   db.prepare("UPDATE officer_assignments SET is_active = 0, assigned_until = datetime('now') WHERE id = ? AND check_post_id = ?").run(

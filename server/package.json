@@ -7,7 +7,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "seed": "node src/seed.js",
-    "migrate": "node -e \"require('./src/db').initDb(); console.log('Database migrated successfully');\""
+    "migrate": "node -e \"require('./src/db').initDb(); console.log('Database migrated successfully');\"",
+    "build": "npm --prefix ../client run build"
   },
   "dependencies": {
     "cors": "^2.8.5",
